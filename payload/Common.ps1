@@ -13,7 +13,13 @@ $script:ContinuumUninstallerName = 'Uninstall Continuum.exe'
 $script:LocalSystemSid = 'S-1-5-18'
 
 function Get-CurrentSid {
-    [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # CIM rather than [WindowsIdentity]: Constrained Language Mode refuses .NET method calls.
+    $process = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $PID"
+    $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
+    if ($null -eq $owner -or $owner.ReturnValue -ne 0) {
+        throw 'Could not read the SID of the current user.'
+    }
+    $owner.Sid
 }
 
 function Test-RunningAsSystem {
@@ -51,7 +57,7 @@ function Get-ProfilePathForSid {
 }
 
 function Get-ContinuumInstall {
-    # Returns $null when not installed, otherwise an object with Version, InstallLocation,
+    # Returns $null when not installed, otherwise a hashtable with Version, InstallLocation,
     # ExePath, QuietUninstallString.
     param([Parameter(Mandatory)][string]$Sid)
 
@@ -79,7 +85,8 @@ function Get-ContinuumInstall {
         return $null
     }
 
-    [pscustomobject]@{
+    # A hashtable, not [pscustomobject]: Constrained Language Mode refuses that conversion.
+    @{
         Version              = [string]$uninstall.DisplayVersion
         InstallLocation      = $installLocation
         ExePath              = $exePath
