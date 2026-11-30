@@ -57,7 +57,7 @@ function Get-ProfilePathForSid {
 }
 
 function Get-ContinuumInstall {
-    # Returns $null when not installed, otherwise an object with Version, InstallLocation,
+    # Returns $null when not installed, otherwise a hashtable with Version, InstallLocation,
     # ExePath, QuietUninstallString.
     param([Parameter(Mandatory)][string]$Sid)
 
@@ -85,7 +85,8 @@ function Get-ContinuumInstall {
         return $null
     }
 
-    [pscustomobject]@{
+    # A hashtable, not [pscustomobject]: Constrained Language Mode refuses that conversion.
+    @{
         Version              = [string]$uninstall.DisplayVersion
         InstallLocation      = $installLocation
         ExePath              = $exePath
