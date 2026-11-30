@@ -24,7 +24,13 @@ $LocalSystemSid = 'S-1-5-18'
 try {
     # Intune evaluates detection as SYSTEM first and may repeat it as the user. Resolve the
     # signed-in user's SID either way so both passes read the same hive.
-    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # CIM rather than [WindowsIdentity]: Constrained Language Mode refuses .NET method calls.
+    $self = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $PID"
+    $selfOwner = Invoke-CimMethod -InputObject $self -MethodName GetOwnerSid
+    if ($null -eq $selfOwner -or $selfOwner.ReturnValue -ne 0) {
+        exit 1
+    }
+    $sid = $selfOwner.Sid
     if ($sid -eq $LocalSystemSid) {
         $explorer = Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe'" | Select-Object -First 1
         if ($null -eq $explorer) {

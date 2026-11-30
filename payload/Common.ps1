@@ -13,7 +13,13 @@ $script:ContinuumUninstallerName = 'Uninstall Continuum.exe'
 $script:LocalSystemSid = 'S-1-5-18'
 
 function Get-CurrentSid {
-    [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # CIM rather than [WindowsIdentity]: Constrained Language Mode refuses .NET method calls.
+    $process = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $PID"
+    $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
+    if ($null -eq $owner -or $owner.ReturnValue -ne 0) {
+        throw 'Could not read the SID of the current user.'
+    }
+    $owner.Sid
 }
 
 function Test-RunningAsSystem {
