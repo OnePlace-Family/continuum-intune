@@ -6,7 +6,9 @@
 #   .\tests\Smoke-Test.ps1 -SourceDir .\build\source -DetectScript .\build\out\Detect.ps1 -ExpectedVersion 1.3.10 -Arch x64
 #
 # Sequence: detect (absent), install, detect (present), install again (no-op),
-# uninstall, detect (absent), uninstall again (no-op).
+# uninstall, detect (absent), uninstall again (no-op). Then detect, install, detect,
+# uninstall, detect once more with the scripts in Constrained Language Mode, which needs
+# an administrator because the switch for it is a machine environment variable.
 
 [CmdletBinding()]
 param(
@@ -156,6 +158,56 @@ $r = Invoke-KitScript -Path $uninstallScript
 Write-Host $r.StdOut
 Assert ($r.ExitCode -eq 0) "exit code $($r.ExitCode)"
 Assert ((Get-LogLineCount -Path $uninstallLog -Pattern 'not installed for this user') -eq 1) 'uninstall.log lacks the not-installed line'
+
+# AppLocker and App Control script enforcement run unsigned scripts in Constrained Language
+# Mode. __PSLockdownPolicy is PowerShell's own test switch for that mode.
+$lockdownVariable = '__PSLockdownPolicy'
+$previousLockdown = [Environment]::GetEnvironmentVariable($lockdownVariable, 'Machine')
+$probe = Join-Path $env:TEMP "kit-language-mode-probe-$PID.ps1"
+[Environment]::SetEnvironmentVariable($lockdownVariable, '4', 'Machine')
+try {
+    Step 'Child PowerShell runs in Constrained Language Mode'
+    Set-Content -Path $probe -Value '$ExecutionContext.SessionState.LanguageMode'
+    $r = Invoke-KitScript -Path $probe
+    Assert ("$($r.StdOut)".Trim() -eq 'ConstrainedLanguage') "language mode was '$("$($r.StdOut)".Trim())', stderr '$($r.StdErr)'"
+
+    Step 'Constrained: Detect.ps1 reports absent'
+    $r = Invoke-KitScript -Path $DetectScript
+    Assert ($r.ExitCode -eq 1) "exit code $($r.ExitCode)"
+    Assert ([string]::IsNullOrWhiteSpace($r.StdOut)) "stdout was '$($r.StdOut)'"
+
+    Step 'Constrained: Install.ps1 installs'
+    $r = Invoke-KitScript -Path $installScript
+    Write-Host $r.StdOut
+    Assert ($r.ExitCode -eq 0) "exit code $($r.ExitCode)"
+    $reg = Get-ItemProperty -Path $uninstallKey -ErrorAction SilentlyContinue
+    Assert ($null -ne $reg) 'uninstall registry key missing'
+    Assert ($reg.DisplayVersion -eq $ExpectedVersion) "DisplayVersion is '$($reg.DisplayVersion)'"
+    Assert (Test-Path -Path $exePath -PathType Leaf) "exe missing at $exePath"
+
+    Step 'Constrained: Detect.ps1 reports installed'
+    $r = Invoke-KitScript -Path $DetectScript
+    Assert ($r.ExitCode -eq 0) "exit code $($r.ExitCode)"
+    Assert ($r.StdOut -match "^Continuum $([regex]::Escape($ExpectedVersion)) installed at ") "stdout was '$($r.StdOut)'"
+    Assert ([string]::IsNullOrWhiteSpace($r.StdErr)) "stderr was '$($r.StdErr)'"
+
+    Step 'Constrained: Uninstall.ps1 removes the install'
+    Stop-Process -Name Continuum -Force -ErrorAction SilentlyContinue
+    $r = Invoke-KitScript -Path $uninstallScript
+    Write-Host $r.StdOut
+    Assert ($r.ExitCode -eq 0) "exit code $($r.ExitCode)"
+    Assert (-not (Test-Path -Path $uninstallKey)) 'uninstall registry key still present'
+    Assert (-not (Test-Path -Path $exePath)) 'exe still present'
+
+    Step 'Constrained: Detect.ps1 reports absent'
+    $r = Invoke-KitScript -Path $DetectScript
+    Assert ($r.ExitCode -eq 1) "exit code $($r.ExitCode)"
+    Assert ([string]::IsNullOrWhiteSpace($r.StdOut)) "stdout was '$($r.StdOut)'"
+}
+finally {
+    [Environment]::SetEnvironmentVariable($lockdownVariable, $previousLockdown, 'Machine')
+    Remove-Item -Path $probe -Force -ErrorAction SilentlyContinue
+}
 
 Write-Host ''
 Write-Host '== install.log'
