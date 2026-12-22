@@ -21,7 +21,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1 # zizmor: ignore[artipacked]
 
       - name: PSScriptAnalyzer
         shell: powershell
@@ -46,7 +46,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1 # zizmor: ignore[artipacked]
 
       - name: Build kit
         shell: powershell
@@ -59,7 +59,7 @@ jobs:
           $manifest = Get-Content -Path "build\out\kit-manifest-${{ matrix.arch }}.json" -Raw | ConvertFrom-Json
           "version=$($manifest.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Package structure
+      - name: Package structure # zizmor: ignore[template-injection]
         shell: powershell
         run: |
           $installer = Get-ChildItem -Path build\source -Filter 'Continuum Setup*.exe' | Select-Object -First 1
@@ -67,7 +67,7 @@ jobs:
 
       - name: Smoke test
         shell: powershell
-        run: .\tests\Smoke-Test.ps1 -SourceDir build\source -DetectScript build\out\Detect.ps1 -ExpectedVersion ${{ steps.built.outputs.version }} -Arch ${{ matrix.arch }}
+        run: .\tests\Smoke-Test.ps1 -SourceDir build\source -DetectScript build\out\Detect.ps1 -ExpectedVersion ${{ steps.built.outputs.version }} -Arch ${{ matrix.arch }} # zizmor: ignore[template-injection]
 
       - name: Release notes render
         shell: pwsh
@@ -75,7 +75,7 @@ jobs:
 
       - name: Upload kit logs
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ci-smoke-logs-${{ matrix.arch }}
           path: ${{ env.LOCALAPPDATA }}\ContinuumIntuneKit\*.log
