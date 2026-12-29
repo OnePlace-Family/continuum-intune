@@ -81,3 +81,18 @@ jobs:
           path: ${{ env.LOCALAPPDATA }}\ContinuumIntuneKit\*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  check:
+    name: check
+    if: always()
+    needs: [lint, build-and-test]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail unless every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "A job ended as: $r"; exit 1; }
+          done
